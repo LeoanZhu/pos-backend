@@ -1,0 +1,129 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Get a free hosted Postgres database in seconds: `npx create-db`
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Restaurant {
+  id        String   @id @default(uuid())
+  name      String
+  createdAt DateTime @default(now())
+  ownerEmail    String   @unique
+  passwordHash  String
+  taxRate       Decimal  @default(0)
+
+  tables    Table[]
+  menuItems MenuItem[]
+  orders    Order[]
+  terminals Terminal[]
+}
+
+model Table {
+  id           String   @id @default(uuid())
+  tableNumber  Int
+  qrToken      String   @default(uuid())
+  restaurantId String
+  createdAt    DateTime @default(now())
+
+  restaurant   Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+}
+
+enum OrderStatus {
+  open
+  sentToKitchen
+  localPending
+  paid
+  paymentFailed
+  voided
+  refunded
+  closed
+}
+
+model MenuItem {
+  id           String   @id @default(uuid())
+  name         String
+  price        Decimal
+  category     String?
+  isAvailable  Boolean  @default(true)
+  restaurantId String
+  createdAt    DateTime @default(now())
+
+  restaurant   Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  orderItems   OrderItem[]
+}
+
+model Order {
+  id              String       @id @default(uuid())
+  restaurantId    String
+  tableNumber     Int
+  partySize       Int?
+  status          OrderStatus  @default(open)
+
+  subtotal        Decimal      @default(0)
+
+  discountType    String?
+  discountValue   Decimal?
+  discountAmount  Decimal      @default(0)
+
+  taxAmount       Decimal      @default(0)
+  total           Decimal      @default(0)
+
+  paymentMethod   String?
+  paidAt          DateTime?
+
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
+
+  restaurant      Restaurant   @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  items           OrderItem[]
+  payments        Payment[]
+}
+
+model OrderItem {
+  id             String   @id @default(uuid())
+  orderId        String
+  menuItemId     String?
+  nameSnapshot   String
+  priceSnapshot  Decimal
+  quantity       Int      @default(1)
+  createdAt      DateTime @default(now())
+
+  order          Order     @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  menuItem       MenuItem? @relation(fields: [menuItemId], references: [id])
+}
+
+model Payment {
+  id               String   @id @default(uuid())
+  orderId          String
+  method           String
+  amount           Decimal
+
+  idempotencyKey   String?  @unique
+  stripeChargeId   String?
+  stripeStatus     String?
+
+  amountReceived   Decimal?
+  changeGiven      Decimal?
+
+  createdAt        DateTime @default(now())
+
+  order            Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+}
+
+model Terminal {
+  id             String    @id @default(uuid())
+  restaurantId   String
+  label          String?
+  lastSyncedAt   DateTime?
+  createdAt      DateTime  @default(now())
+
+  restaurant     Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+}
