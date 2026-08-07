@@ -13,17 +13,21 @@ datasource db {
 }
 
 model Restaurant {
-  id        String   @id @default(uuid())
-  name      String
-  createdAt DateTime @default(now())
+  id            String   @id @default(uuid())
+  name          String
+  address       String?
   ownerEmail    String   @unique
   passwordHash  String
   taxRate       Decimal  @default(0)
+  slug          String   @unique
+  openingHours  Json?
+  createdAt     DateTime @default(now())
 
-  tables    Table[]
-  menuItems MenuItem[]
-  orders    Order[]
-  terminals Terminal[]
+  tables       Table[]
+  menuItems    MenuItem[]
+  orders       Order[]
+  terminals    Terminal[]
+  dailyClosings DailyClosing[]
 }
 
 model Table {
@@ -47,14 +51,27 @@ enum OrderStatus {
   closed
 }
 
+enum OrderType {
+  dineIn
+  pickup
+  delivery
+}
+
+enum OrderOrigin {
+  register
+  online
+}
+
 model MenuItem {
-  id           String   @id @default(uuid())
-  name         String
-  price        Decimal
-  category     String?
-  isAvailable  Boolean  @default(true)
-  restaurantId String
-  createdAt    DateTime @default(now())
+  id              String   @id @default(uuid())
+  name            String
+  nameLocalized   String?
+  price           Decimal
+  category        String?
+  isAvailable     Boolean  @default(true)
+  modifierGroups  Json?
+  restaurantId    String
+  createdAt       DateTime @default(now())
 
   restaurant   Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
   orderItems   OrderItem[]
@@ -62,10 +79,17 @@ model MenuItem {
 
 model Order {
   id              String       @id @default(uuid())
-  restaurantId    String
-  tableNumber     Int
+  orderNumber     Int         
+  orderType       OrderType    @default(dineIn)
+  origin          OrderOrigin  @default(register)
+  tableNumber     Int?
   partySize       Int?
+  customerName    String?
+  customerPhone   String?
+  pickupTime      DateTime?
   status          OrderStatus  @default(open)
+  specialRequest  String?
+  internalNotes   String?
 
   subtotal        Decimal      @default(0)
 
@@ -74,6 +98,9 @@ model Order {
   discountAmount  Decimal      @default(0)
 
   taxAmount       Decimal      @default(0)
+  convenienceFee  Decimal      @default(0)
+  tipAmount       Decimal      @default(0)
+
   total           Decimal      @default(0)
 
   paymentMethod   String?
@@ -82,19 +109,23 @@ model Order {
   createdAt       DateTime     @default(now())
   updatedAt       DateTime     @updatedAt
 
+  restaurantId    String
   restaurant      Restaurant   @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
   items           OrderItem[]
   payments        Payment[]
 }
 
 model OrderItem {
-  id             String   @id @default(uuid())
-  orderId        String
-  menuItemId     String?
-  nameSnapshot   String
-  priceSnapshot  Decimal
-  quantity       Int      @default(1)
-  createdAt      DateTime @default(now())
+  id                    String   @id @default(uuid())
+  orderId               String
+  menuItemId            String?
+  nameSnapshot          String
+  nameLocalizedSnapshot String?
+  priceSnapshot         Decimal
+  quantity              Int      @default(1)
+  notes                 String?
+  selectedModifiers     Json?
+  createdAt             DateTime @default(now())
 
   order          Order     @relation(fields: [orderId], references: [id], onDelete: Cascade)
   menuItem       MenuItem? @relation(fields: [menuItemId], references: [id])
@@ -109,6 +140,12 @@ model Payment {
   idempotencyKey   String?  @unique
   stripeChargeId   String?
   stripeStatus     String?
+
+  paymentMethodId  String?
+
+  refundStripeId        String?
+  refundedAt             DateTime?
+  refundIdempotencyKey  String?  @unique
 
   amountReceived   Decimal?
   changeGiven      Decimal?
@@ -126,4 +163,19 @@ model Terminal {
   createdAt      DateTime  @default(now())
 
   restaurant     Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+}
+
+model DailyClosing {
+  id            String   @id @default(uuid())
+  date          DateTime
+  cashTotal     Decimal  @default(0)
+  cardTotal     Decimal  @default(0)
+  onlineTotal   Decimal  @default(0)
+  tipTotal      Decimal  @default(0)
+  taxTotal      Decimal  @default(0)
+  orderCount    Int      @default(0)
+  closedAt      DateTime @default(now())
+
+  restaurantId  String
+  restaurant    Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
 }

@@ -7,3 +7,6 @@ node_modules
 .claude
 .windsurf
 skills-lock.json
+credentials/
+.DS_Store
+test-images/

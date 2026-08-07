@@ -38,6 +38,7 @@ async function recalculateOrderTotals(orderId) {
       taxAmount,
       total,
     },
+    include: { items: true },
   });
 }
 
@@ -46,14 +47,45 @@ const router = Router();
 router.use(requireAuth);
 
 router.post('/', async (req, res) => {
-  const { tableNumber, partySize } = req.body;
+  const { orderType, tableNumber, partySize, customerName, customerPhone, pickupTime, specialRequest } = req.body;
+  
+  const startOfToday = new Date();
+  startOfToday.setHours(0, 0, 0, 0);
+
+  const todaysOrderCount = await prisma.order.count({
+    where: {
+      restaurantId: req.restaurantId,
+      createdAt: { gte: startOfToday },
+    },
+  });
+
+  const orderNumber = todaysOrderCount + 1;
+
+  if (specialRequest && specialRequest.trim().split(/\s+/).length > 200) {
+    return res.status(400).json({ error: 'specialRequest must be 200 words or fewer' });
+  }
+
+  if (orderType === 'dineIn' && !tableNumber) {
+    return res.status(400).json({ error: 'tableNumber is required for dine-in orders' });
+  }
+
+  if (orderType === 'delivery' && !customerName) {
+    return res.status(400).json({ error: 'customerName is required for delivery orders' });
+  }
 
   const order = await prisma.order.create({
     data: {
-      tableNumber,
-      partySize,
-      restaurantId: req.restaurantId,
+        orderType,
+        orderNumber,
+        tableNumber: orderType === 'dineIn' ? tableNumber : null,
+        partySize,
+        customerName: orderType === 'pickup' || orderType === 'delivery' ? customerName : null,
+        customerPhone: orderType === 'pickup' || orderType === 'delivery' ? customerPhone : null,
+        pickupTime: orderType === 'pickup' ? pickupTime : null,
+        specialRequest,
+        restaurantId: req.restaurantId,
     },
+    include: { items: true },
   });
 
   res.status(201).json({ order });
@@ -61,7 +93,7 @@ router.post('/', async (req, res) => {
 
 router.post('/:orderId/items', async (req, res) => {
   const { orderId } = req.params;
-  const { menuItemId, quantity } = req.body;
+  const { menuItemId, quantity, notes, selectedModifiers } = req.body;
 
   const menuItem = await prisma.menuItem.findUnique({
     where: { id: menuItemId },
@@ -72,8 +104,11 @@ router.post('/:orderId/items', async (req, res) => {
       orderId,
       menuItemId,
       nameSnapshot: menuItem.name,
+      nameLocalizedSnapshot: menuItem.nameLocalized,
       priceSnapshot: menuItem.price,
       quantity: quantity || 1,
+      notes,
+      selectedModifiers,
     },
   });
 
@@ -120,6 +155,7 @@ router.patch('/:orderId/cancel', async (req, res) => {
   const updated = await prisma.order.update({
     where: { id: orderId },
     data: { status: 'voided' },
+    include: { items: true },
   });
 
   res.json({ order: updated });
@@ -142,6 +178,7 @@ router.patch('/:orderId/status', async (req, res) => {
   const updated = await prisma.order.update({
     where: { id: orderId },
     data: { status },
+    include: { items: true },
   });
 
   res.json({ order: updated });
@@ -177,4 +214,33 @@ router.patch('/:orderId/discount', async (req, res) => {
   res.json({ order: updated });
 });
 
+router.patch('/:orderId/internal-notes', async (req, res) => {
+  const { orderId } = req.params;
+  const { internalNotes } = req.body;
+
+  const order = await prisma.order.update({
+    where: { id: orderId },
+    data: { internalNotes },
+    include: { items: true },
+  });
+
+  res.json({ order });
+});
+
+router.get('/by-phone/:phone', async (req, res) => {
+  const { phone } = req.params;
+
+  const orders = await prisma.order.findMany({
+    where: {
+      restaurantId: req.restaurantId,
+      customerPhone: phone,
+    },
+    include: { items: true },
+    orderBy: { createdAt: 'desc' },
+  });
+
+  res.json({ orders });
+});
+
 export default router;
+
