@@ -150,9 +150,15 @@ router.get('/', async (req, res) => {
 router.delete('/:orderId/items/:itemId', async (req, res) => {
   const { orderId, itemId } = req.params;
 
-  await prisma.orderItem.delete({
+  const existingItem = await prisma.orderItem.findUnique({
     where: { id: itemId },
   });
+
+  if (existingItem) {
+    await prisma.orderItem.delete({
+      where: { id: itemId },
+    });
+  }
 
   const order = await recalculateOrderTotals(orderId);
 
