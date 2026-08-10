@@ -14,7 +14,7 @@ const client = credentials
   ? new vision.ImageAnnotatorClient({ credentials })
   : new vision.ImageAnnotatorClient();
 
-const PRICE_REGEX = /\$?\d{1,3}\.\d{2}/;
+const PRICE_REGEX = /\$\d{1,4}(?:\.\d{2})?|\d{1,3}\.\d{2}/;
 
 function looksLikeName(text) {
   return /[a-zA-Z]/.test(text);
