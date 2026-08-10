@@ -22,9 +22,13 @@ function looksLikeName(text) {
 
 function cleanName(text) {
   return text
-    .replace(/[.\-_·•\s]{2,}$/g, '')  
-    .replace(/^[.\-_·•\s]{2,}/g, '')  
+    .replace(/[.\-_·•…\s]+$/g, '')      // strip ANY trailing leader run (1 or more)
+    .replace(/^[.\-_·•…\s]{2,}/g, '')   // strip leading leaders (2+, safer)
     .trim();
+}
+
+function isLeaderOnlyLine(line) {
+  return /^[.\-_·•…\s]+$/.test(line);
 }
 
 function isJunkName(name) {
@@ -44,7 +48,9 @@ function parseMenuText(fullText) {
   const items = [];
   let pendingName = null;
 
-  for (const line of lines) {
+    for (const line of lines) {
+    if (isLeaderOnlyLine(line)) continue; 
+
     const priceMatch = line.match(PRICE_REGEX);
     const textWithoutPrice = line.replace(PRICE_REGEX, '').trim();
 
