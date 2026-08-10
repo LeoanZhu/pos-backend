@@ -20,6 +20,13 @@ function looksLikeName(text) {
   return /[a-zA-Z]/.test(text);
 }
 
+function cleanName(text) {
+  return text
+    .replace(/[.\-_·•\s]{2,}$/g, '')  
+    .replace(/^[.\-_·•\s]{2,}/g, '')  
+    .trim();
+}
+
 function isJunkName(name) {
   if (!name) return false;
   const trimmed = name.trim();
@@ -41,26 +48,28 @@ function parseMenuText(fullText) {
     const priceMatch = line.match(PRICE_REGEX);
     const textWithoutPrice = line.replace(PRICE_REGEX, '').trim();
 
-    if (priceMatch && textWithoutPrice.length > 2 && looksLikeName(textWithoutPrice)) {
-      items.push({ name: textWithoutPrice, price: priceMatch[0].replace('$', ''), confidence: 'high' });
-      pendingName = null;
+    const cleanedName = cleanName(textWithoutPrice);
+
+    if (priceMatch && cleanedName.length > 2 && looksLikeName(cleanedName)) {
+    items.push({ name: cleanedName, price: priceMatch[0].replace('$', ''), confidence: 'high' });
+    pendingName = null;
     } else if (priceMatch) {
-      if (pendingName) {
-        items.push({ name: pendingName, price: priceMatch[0].replace('$', ''), confidence: 'medium' });
+    if (pendingName) {
+        items.push({ name: cleanName(pendingName), price: priceMatch[0].replace('$', ''), confidence: 'medium' });
         pendingName = null;
-      } else {
+    } else {
         items.push({ name: null, price: priceMatch[0].replace('$', ''), confidence: 'low' });
       }
-    } else if (line.length > 2) {
-      if (pendingName) {
-        items.push({ name: pendingName, price: null, confidence: 'low' });
-      }
-      pendingName = line;
-    }
+   } else if (line.length > 2) {
+        if (pendingName) {
+            items.push({ name: cleanName(pendingName), price: null, confidence: 'low' });
+        }
+        pendingName = line;
+        }
   }
 
   if (pendingName) {
-    items.push({ name: pendingName, price: null, confidence: 'low' });
+    items.push({ name: cleanName(pendingName), price: null, confidence: 'low' });
   }
 
   return items;

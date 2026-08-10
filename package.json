@@ -4,9 +4,9 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-  "start": "prisma migrate deploy && node src/index.js",
-  "test": "echo \"Error: no test specified\" && exit 1"
-},
+    "start": "prisma migrate deploy && node src/index.js",
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
   "keywords": [],
   "author": "",
   "license": "ISC",
@@ -14,6 +14,7 @@
   "dependencies": {
     "@google-cloud/vision": "^5.3.7",
     "@prisma/client": "^5.22.0",
+    "axios": "^1.19.0",
     "bcrypt": "^6.0.0",
     "cors": "^2.8.6",
     "dotenv": "^17.4.2",
@@ -23,7 +24,8 @@
     "multer": "^2.2.0",
     "prisma": "^5.22.0",
     "socket.io": "^4.8.3",
-    "stripe": "^22.4.0"
+    "stripe": "^22.4.0",
+    "uuid": "^14.0.1"
   },
   "devDependencies": {
     "nodemon": "^3.1.14"

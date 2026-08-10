@@ -9,4 +9,4 @@ node_modules
 skills-lock.json
 credentials/
 .DS_Store
-test-images/
+test-images/test-idempotency.js
