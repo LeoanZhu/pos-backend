@@ -83,4 +83,20 @@ router.post('/bulk', async (req, res) => {
   res.status(201).json({ created, skippedCount: skipped.length, skipped });
 });
 
+router.delete('/:id', async (req, res) => {
+  const { id } = req.params;
+
+  const menuItem = await prisma.menuItem.findUnique({
+    where: { id },
+  });
+
+  if (!menuItem || menuItem.restaurantId !== req.restaurantId) {
+    return res.status(404).json({ error: 'Menu item not found' });
+  }
+
+  await prisma.menuItem.delete({ where: { id } });
+
+  res.json({ success: true });
+});
+
 export default router;

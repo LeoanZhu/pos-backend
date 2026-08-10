@@ -1,9 +1,10 @@
 import { Router } from 'express';
 import { prisma } from '../db.js';
 import { requireAuth } from '../middleware/auth.js';
+import { emitOrderUpdate } from '../socket.js';
 
 const ALLOWED_TRANSITIONS = {
-  open: ['sentToKitchen', 'voided'],
+  open: ['sentToKitchen', 'voided', 'paid'],
   sentToKitchen: ['paid', 'voided'],
   paid: ['closed', 'refunded'],
   closed: [],
@@ -29,9 +30,13 @@ async function recalculateOrderTotals(orderId) {
 
   const taxAmount = subtotal * Number(order.restaurant.taxRate);
 
-  const total = subtotal - Number(order.discountAmount) + taxAmount;
+  const total = subtotal
+    - Number(order.discountAmount)
+    + taxAmount
+    + Number(order.convenienceFee)
+    + Number(order.tipAmount);
 
-  return prisma.order.update({
+  const updated = await prisma.order.update({
     where: { id: orderId },
     data: {
       subtotal,
@@ -40,6 +45,9 @@ async function recalculateOrderTotals(orderId) {
     },
     include: { items: true },
   });
+
+  emitOrderUpdate(updated.restaurantId, updated);
+  return updated;
 }
 
 const router = Router();
@@ -48,7 +56,7 @@ router.use(requireAuth);
 
 router.post('/', async (req, res) => {
   const { orderType, tableNumber, partySize, customerName, customerPhone, pickupTime, specialRequest } = req.body;
-  
+
   const startOfToday = new Date();
   startOfToday.setHours(0, 0, 0, 0);
 
@@ -75,19 +83,25 @@ router.post('/', async (req, res) => {
 
   const order = await prisma.order.create({
     data: {
-        orderType,
-        orderNumber,
-        tableNumber: orderType === 'dineIn' ? tableNumber : null,
-        partySize,
-        customerName: orderType === 'pickup' || orderType === 'delivery' ? customerName : null,
-        customerPhone: orderType === 'pickup' || orderType === 'delivery' ? customerPhone : null,
-        pickupTime: orderType === 'pickup' ? pickupTime : null,
-        specialRequest,
-        restaurantId: req.restaurantId,
+      orderType,
+      orderNumber,
+      tableNumber: orderType === 'dineIn' ? tableNumber : null,
+      partySize,
+      customerName: orderType === 'pickup' || orderType === 'delivery' ? customerName : null,
+      customerPhone: orderType === 'pickup' || orderType === 'delivery' ? customerPhone : null,
+      pickupTime: orderType === 'pickup' ? pickupTime : null,
+      specialRequest,
+      restaurantId: req.restaurantId,
     },
     include: { items: true },
   });
-
+    if (order.customerPhone) {
+        await prisma.customer.upsert({
+        where: { restaurantId_phone: { restaurantId: req.restaurantId, phone: order.customerPhone } },
+        update: order.customerName ? { name: order.customerName } : {},
+        create: { restaurantId: req.restaurantId, phone: order.customerPhone, name: order.customerName },
+        });
+    }
   res.status(201).json({ order });
 });
 
@@ -118,8 +132,14 @@ router.post('/:orderId/items', async (req, res) => {
 });
 
 router.get('/', async (req, res) => {
+  const startOfToday = new Date();
+  startOfToday.setHours(0, 0, 0, 0);
+
   const orders = await prisma.order.findMany({
-    where: { restaurantId: req.restaurantId },
+    where: {
+      restaurantId: req.restaurantId,
+      createdAt: { gte: startOfToday },
+    },
     include: { items: true },
     orderBy: { createdAt: 'desc' },
   });
@@ -158,6 +178,7 @@ router.patch('/:orderId/cancel', async (req, res) => {
     include: { items: true },
   });
 
+  emitOrderUpdate(updated.restaurantId, updated);
   res.json({ order: updated });
 });
 
@@ -181,6 +202,7 @@ router.patch('/:orderId/status', async (req, res) => {
     include: { items: true },
   });
 
+  emitOrderUpdate(updated.restaurantId, updated);
   res.json({ order: updated });
 });
 
@@ -198,6 +220,15 @@ router.patch('/:orderId/discount', async (req, res) => {
     return res.status(404).json({ error: 'Order not found' });
   }
 
+  const baselineUpdatedAt = req.headers['x-baseline-updated-at'];
+  if (baselineUpdatedAt && new Date(baselineUpdatedAt).getTime() !== order.updatedAt.getTime()) {
+    return res.status(409).json({
+      error: 'This order was modified elsewhere since you went offline',
+      conflict: true,
+      currentOrder: order,
+    });
+  }
+
   const subtotal = Number(order.subtotal);
 
   const discountAmount = discountType === 'percent'
@@ -207,6 +238,24 @@ router.patch('/:orderId/discount', async (req, res) => {
   await prisma.order.update({
     where: { id: orderId },
     data: { discountType, discountValue, discountAmount },
+  });
+
+  const updated = await recalculateOrderTotals(orderId);
+
+  res.json({ order: updated });
+});
+
+router.patch('/:orderId/tip', async (req, res) => {
+  const { orderId } = req.params;
+  const { tipAmount } = req.body;
+
+  if (tipAmount === undefined || Number(tipAmount) < 0) {
+    return res.status(400).json({ error: 'A valid tipAmount is required' });
+  }
+
+  await prisma.order.update({
+    where: { id: orderId },
+    data: { tipAmount: Number(tipAmount) },
   });
 
   const updated = await recalculateOrderTotals(orderId);
@@ -243,4 +292,3 @@ router.get('/by-phone/:phone', async (req, res) => {
 });
 
 export default router;
-

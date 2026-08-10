@@ -3,9 +3,10 @@ import { prisma } from '../db.js';
 import { requireAuth } from '../middleware/auth.js';
 import { stripe } from '../stripe.js';
 import { randomUUID } from 'crypto';
+import { emitOrderUpdate } from '../socket.js';
 
 const ALLOWED_TRANSITIONS = {
-  open: ['sentToKitchen', 'voided'],
+  open: ['sentToKitchen', 'voided', 'paid'],
   sentToKitchen: ['paid', 'voided'],
   paid: ['closed', 'refunded'],
   closed: [],
@@ -61,6 +62,7 @@ router.post('/:orderId/cash', async (req, res) => {
     include: { items: true },
   });
 
+  emitOrderUpdate(updatedOrder.restaurantId, updatedOrder);
   res.status(201).json({ payment, order: updatedOrder });
 });
 
@@ -127,6 +129,7 @@ router.post('/:orderId/card', async (req, res) => {
       include: { items: true },
     });
 
+    emitOrderUpdate(updatedOrder.restaurantId, updatedOrder);
     res.status(201).json({ payment: updatedPayment, order: updatedOrder });
   } catch (err) {
     await prisma.payment.update({
@@ -138,7 +141,7 @@ router.post('/:orderId/card', async (req, res) => {
   }
 });
 
-router.post('/:orderId/verify', async (req, res) => {
+router.get('/:orderId/verify', async (req, res) => {
   const { orderId } = req.params;
   const { idempotencyKey } = req.body;
 
@@ -252,6 +255,7 @@ router.post('/:orderId/refund', async (req, res) => {
     include: { items: true },
   });
 
+  emitOrderUpdate(updatedOrder.restaurantId, updatedOrder);
   res.json({ payment: updatedPayment, order: updatedOrder });
 });
 

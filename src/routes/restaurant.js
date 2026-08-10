@@ -16,11 +16,11 @@ router.get('/', async (req, res) => {
 });
 
 router.patch('/', async (req, res) => {
-  const { name, address, taxRate } = req.body;
+  const { name, address, taxRate, openingHours } = req.body;
 
   const restaurant = await prisma.restaurant.update({
     where: { id: req.restaurantId },
-    data: { name, address, taxRate },
+    data: { name, address, taxRate, openingHours },
   });
 
   const { passwordHash, ...safeRestaurant } = restaurant;

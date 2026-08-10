@@ -1,6 +1,18 @@
 import vision from '@google-cloud/vision';
 
-const client = new vision.ImageAnnotatorClient();
+function getVisionCredentials() {
+  if (process.env.GOOGLE_CREDENTIALS_BASE64) {
+    const decoded = Buffer.from(process.env.GOOGLE_CREDENTIALS_BASE64, 'base64').toString('utf-8');
+    return JSON.parse(decoded);
+  }
+  return null;
+}
+
+const credentials = getVisionCredentials();
+
+const client = credentials
+  ? new vision.ImageAnnotatorClient({ credentials })
+  : new vision.ImageAnnotatorClient();
 
 const PRICE_REGEX = /\$?\d{1,3}\.\d{2}/;
 

@@ -28,6 +28,8 @@ model Restaurant {
   orders       Order[]
   terminals    Terminal[]
   dailyClosings DailyClosing[]
+  voidedOrderRecords  VoidedOrderRecord[]
+  customers Customer[]
 }
 
 model Table {
@@ -178,4 +180,28 @@ model DailyClosing {
 
   restaurantId  String
   restaurant    Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+}
+
+model VoidedOrderRecord {
+  id           String   @id @default(uuid())
+  orderNumber  Int
+  subtotal     Decimal
+  voidedAt     DateTime @default(now())
+  restaurantId String
+
+  restaurant   Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+}
+
+model Customer {
+  id           String   @id @default(uuid())
+  restaurantId String
+  phone        String
+  name         String?
+  notes        String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  restaurant   Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+
+  @@unique([restaurantId, phone])
 }
