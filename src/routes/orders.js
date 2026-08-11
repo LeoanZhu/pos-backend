@@ -18,7 +18,7 @@ function canTransition(from, to) {
   return ALLOWED_TRANSITIONS[from]?.includes(to) ?? false;
 }
 
-async function recalculateOrderTotals(orderId) {
+async function recalculateOrderTotals(orderId, clientSentAt) {
   const order = await prisma.order.findUnique({
     where: { id: orderId },
     include: { items: true, restaurant: true },
@@ -46,7 +46,7 @@ async function recalculateOrderTotals(orderId) {
     include: { items: true },
   });
 
-  emitOrderUpdate(updated.restaurantId, updated);
+  emitOrderUpdate(updated.restaurantId, updated, clientSentAt);
   return updated;
 }
 
@@ -253,7 +253,7 @@ router.patch('/:orderId/discount', async (req, res) => {
 
 router.patch('/:orderId/tip', async (req, res) => {
   const { orderId } = req.params;
-  const { tipAmount } = req.body;
+  const { tipAmount, clientSentAt } = req.body;
 
   if (tipAmount === undefined || Number(tipAmount) < 0) {
     return res.status(400).json({ error: 'A valid tipAmount is required' });
@@ -264,10 +264,11 @@ router.patch('/:orderId/tip', async (req, res) => {
     data: { tipAmount: Number(tipAmount) },
   });
 
-  const updated = await recalculateOrderTotals(orderId);
+  const updated = await recalculateOrderTotals(orderId, clientSentAt);
 
   res.json({ order: updated });
 });
+
 
 router.patch('/:orderId/internal-notes', async (req, res) => {
   const { orderId } = req.params;
