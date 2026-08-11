@@ -19,6 +19,6 @@ export function initSocket(httpServer) {
 
 export function emitOrderUpdate(restaurantId, order) {
   if (io) {
-    io.to(restaurantId).emit('order:updated', order);
+    io.to(restaurantId).emit('order:updated', { ...order, _emittedAt: Date.now() });
   }
 }
